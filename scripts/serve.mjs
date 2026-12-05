@@ -13,6 +13,7 @@ const TYPES = {
   '.png': 'image/png', '.wasm': 'application/wasm', '.onnx': 'application/octet-stream',
 };
 const port = Number(process.env.PORT || 8080);
+const host = process.env.HOST || '127.0.0.1';
 
 createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
@@ -25,4 +26,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('not found');
   }
-}).listen(port, '127.0.0.1', () => console.log(`DashMate on http://localhost:${port}`));
+}).listen(port, host, () => console.log(`DashMate on http://${host}:${port}`));

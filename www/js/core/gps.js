@@ -51,13 +51,15 @@ export function loadPairing(storage) {
     if (!p || (p.role !== 'phone' && p.role !== 'screen')) return null;
     if (typeof p.key !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(p.key)) return null;
     if (!Number.isInteger(p.port) || p.port < 1 || p.port > 65535) return null;
-    return { role: p.role, key: p.key, port: p.port };
+    const saved = { role: p.role, key: p.key, port: p.port };
+    if (p.role === 'phone' && Array.isArray(p.hosts)) saved.hosts = p.hosts.filter(isPrivateIPv4).slice(0, 8);
+    return saved;
   } catch {
     return null;
   }
 }
 export function savePairing(storage, p) {
-  try { storage.setItem(PAIR_KEY, JSON.stringify({ role: p.role, key: p.key, port: p.port })); } catch { /* private mode */ }
+  try { storage.setItem(PAIR_KEY, JSON.stringify({ role: p.role, key: p.key, port: p.port, hosts: p.hosts })); } catch { /* private mode */ }
 }
 export function forgetPairing(storage) {
   try { storage.removeItem(PAIR_KEY); } catch { /* nothing stored */ }
@@ -92,15 +94,15 @@ export function lockReport(before, after, seconds, platform) {
   const why = after.lastError ? ` (${String(after.lastError).slice(0, 80)})` : '';
   if (d('fixes') <= 0) {
     return { ok: false, text: platform === 'ios'
-      ? `While locked for ${Math.round(seconds)} s this iPhone got no GPS positions, so there was nothing to send. Open Settings › DashMate › Location, choose Always, and make sure Precise Location is on.`
-      : `While locked for ${Math.round(seconds)} s this phone got no GPS positions, so there was nothing to send. In Settings › Apps › DashMate › Battery, choose Unrestricted, and make sure Location is allowed all the time.` };
+      ? `While locked for ${Math.round(seconds)} s this iPhone got no GPS positions, so there was nothing to send. Leave DashMate open to keep sharing. In Settings › Apps › DashMate › Location, check that location access and Precise Location are on.`
+      : `While locked for ${Math.round(seconds)} s this phone got no GPS positions, so there was nothing to send. Leave DashMate open to keep sharing. Before trying again, turn off Battery Saver and check Settings › Apps › DashMate › Battery for an Unrestricted option.` };
   }
   if (d('sent') <= 0) {
     return { ok: false, text: platform === 'ios'
-      ? `While locked for ${Math.round(seconds)} s this iPhone had GPS but iOS blocked sending to your iPad${why}. Turn on Settings › Privacy & Security › Local Network › DashMate.`
+      ? `While locked for ${Math.round(seconds)} s this iPhone had GPS but couldn’t send to your iPad${why}. Check the hotspot and Settings › Privacy & Security › Local Network › DashMate.`
       : `While locked for ${Math.round(seconds)} s this phone had GPS but couldn’t send to your screen${why}. Check the hotspot stayed on.` };
   }
-  return { ok: true, text: `While locked for ${Math.round(seconds)} s this phone kept sending (${d('sent')} positions). If the screen still lost it, the problem is on the screen or the hotspot, not this phone.` };
+  return { ok: true, text: `While locked for ${Math.round(seconds)} s this phone handed ${d('sent')} positions to its network. Check the iPad to see whether they arrived.` };
 }
 
 // The phone's own record of the background link ({sending, fixes, sent, failed, lastError}

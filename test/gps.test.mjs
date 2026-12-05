@@ -69,6 +69,8 @@ test('pairing is remembered on the device and validated when read back', () => {
   assert.equal(loadPairing(storage), null);
   savePairing(storage, { role: 'phone', key, port: BEACON_PORT });
   assert.deepEqual(loadPairing(storage), { role: 'phone', key, port: BEACON_PORT });
+  savePairing(storage, { role: 'phone', key, port: BEACON_PORT, hosts: ['192.168.43.2', '8.8.8.8'] });
+  assert.deepEqual(loadPairing(storage), { role: 'phone', key, port: BEACON_PORT, hosts: ['192.168.43.2'] });
   forgetPairing(storage);
   assert.equal(loadPairing(storage), null);
   for (const bad of ['{', '{"role":"x"}', JSON.stringify({ role: 'phone', key: 'short', port: 1 }), JSON.stringify({ role: 'phone', key, port: 0 })]) {
@@ -99,9 +101,9 @@ test('a rough Wi-Fi guess is ignored while a phone is paired', () => {
 test('after a lock, the phone says what happened from its own counters', () => {
   const b = { fixes: 100, sent: 100, failed: 0 };
   assert.equal(lockReport(b, { fixes: 100, sent: 100, failed: 0 }, 60, 'ios').ok, false);
-  assert.match(lockReport(b, { fixes: 100, sent: 100, failed: 0 }, 60, 'ios').text, /no GPS positions.*Always/);
+  assert.match(lockReport(b, { fixes: 100, sent: 100, failed: 0 }, 60, 'ios').text, /no GPS positions.*Precise Location/);
   assert.match(lockReport(b, { fixes: 100, sent: 100, failed: 0 }, 60, 'android').text, /Unrestricted/);
-  assert.match(lockReport(b, { fixes: 150, sent: 100, failed: 50, lastError: 'No route to host' }, 60, 'ios').text, /Local Network.*|blocked sending/);
+  assert.match(lockReport(b, { fixes: 150, sent: 100, failed: 50, lastError: 'No route to host' }, 60, 'ios').text, /couldn’t send.*Local Network/);
   assert.match(lockReport(b, { fixes: 150, sent: 100, failed: 50 }, 60, 'android').text, /couldn’t send/);
   const ok = lockReport(b, { fixes: 160, sent: 160, failed: 0 }, 60, 'ios');
   assert.ok(ok.ok);

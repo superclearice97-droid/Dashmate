@@ -1,6 +1,6 @@
 # Installing DashMate
 
-Download the files from the newest release on the [Releases](../../../releases/latest) page.
+Download the files from the newest release on the [Releases](https://github.com/superclearice97-droid/Dashmate/releases/latest) page.
 
 ## Android (phone or tablet)
 
@@ -41,7 +41,7 @@ A Wi-Fi-only iPad has no GPS chip; it only guesses its location from Wi-Fi (Dash
 5. The phone shows its own code. Hold it up to the iPad's front camera.
 6. Both say **Paired**. The iPad now shows the phone's speed and position.
 7. If the phone asks to allow DashMate to find devices on your **local network**, tap **Allow** (an iPhone needs that to reach the iPad). Keep DashMate open on the phone for a few seconds while it checks that the iPad is receiving.
-   - When it says **✓ Your screen is receiving it. You can lock this phone**, lock it or switch to another app: it keeps sending its location to the iPad about once a second.
+   - Once the phone says the iPad is receiving, leave DashMate open on both devices for the first test. While parked, lock the phone for 30 seconds and watch the iPad. If it shows **Waiting for phone** or a dash instead of speed, reopen DashMate on the phone and leave it open while sharing. Unlocking after the test may show a diagnostic on the phone.
    - If it says **Don't lock this phone yet**, it tells you why (for example the Local Network switch on an iPhone, or the iPad being on a different Wi-Fi) and keeps working with its screen on until that's fixed. Once it's fixed it switches to "you can lock" by itself.
    - Both devices need the **same DashMate version**; they tell you if they don't match.
    - **Android** shows a "DashMate is sharing GPS" notification the whole time, with a **Stop sharing** button.

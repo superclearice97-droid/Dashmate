@@ -97,7 +97,7 @@ export async function startSending(offer, resumed = false) {
     sending = true;
     confirmed = resumed;
     const s = store();
-    if (s) savePairing(s, { role: 'phone', key: offer.key, port: offer.port });
+    if (s) savePairing(s, { role: 'phone', key: offer.key, port: offer.port, hosts: offer.hosts });
     return 'ok';
   } catch (e) {
     console.warn('[beacon] send', e);

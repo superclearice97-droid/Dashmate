@@ -147,10 +147,10 @@ function renderGear() {
 // a dash instead, and say why.
 let lastFixAt = 0;
 setInterval(() => {
-  if (!lastFix || !gpsStale(Date.now() - lastFixAt, lastFix.source)) return;
+  const waiting = pairing()?.role === 'screen';
+  if (lastFix ? !gpsStale(Date.now() - lastFixAt, lastFix.source) : !waiting) return;
   $('#speed').textContent = '–';
   car3d?.setSpeed(0);
-  const waiting = pairing()?.role === 'screen';
   $('#gps-chip').innerHTML = `<i class="dot" style="background:#ef4444"></i>${waiting ? 'Waiting for phone' : 'No GPS signal'}`;
   $('#gps-chip').dataset.level = 'poor';
 }, 1000);
@@ -690,7 +690,10 @@ function openApps() {
 
 // ---------------------------------------------------------------- pairing
 function openPair() {
-  if (beaconSending()) return openSharingSheet(beaconConfirmed() ? 'background' : 'checking');
+  if (beaconSending()) {
+    if (!linkRole()) return openSharingSheet('resumed');
+    return openSharingSheet(beaconConfirmed() ? 'background' : 'checking');
+  }
   if (!linkRole() && hearingPhone()) {
     openSheet(`${head('Paired')}<p>This screen is getting the phone’s GPS over the background link.</p>
       <div class="row-btns"><button class="btn danger" data-unpair>Disconnect</button></div>`, (card) => {
@@ -701,7 +704,7 @@ function openPair() {
   const role = linkRole();
   if (role) {
     const bg = role === 'screen'
-      ? `<p class="small">${hearingPhone() ? `✓ Receiving the phone’s position in the background (${beaconReceived()} so far). The phone can be locked.` : 'Not receiving the background link yet. Check the phone’s DashMate screen.'}</p>`
+      ? `<p class="small">${hearingPhone() ? `✓ Receiving the phone’s position in the background (${beaconReceived()} so far). Keep DashMate open on the phone if its GPS drops when locked.` : 'Not receiving the background link yet. Check the phone’s DashMate screen.'}</p>`
       : '';
     openSheet(`${head('Paired')}<p>This device is connected as the <b>${role === 'phone' ? 'phone' : 'screen'}</b>.
       ${role === 'phone' ? 'It sends its GPS (and road reading, if the camera is on) to the screen.' : 'It shows the phone’s GPS and road reading.'}</p>${bg}
@@ -801,9 +804,8 @@ function pairAsPhone(code = null) {
 }
 
 // ---- Pairing link and the background link (see beacon.js).
-// The phone only says "you can lock it" once the screen confirms it is receiving positions
-// over the background link; otherwise it says exactly what's wrong and keeps sending over
-// the pairing link with its screen on.
+// The screen acknowledgment confirms delivery while pairing. Keep the sender awake
+// because that acknowledgment only establishes delivery while the phone is open.
 let peerVersion = null;
 let checkTimer = null;
 
@@ -867,12 +869,11 @@ on('beacon-offer', async (offer) => {
   }, 2000);
 });
 
-// Phone: the screen is receiving. Now it's safe to lock the phone.
+// Phone: the screen has confirmed that it received GPS packets.
 on('beacon-ack', () => {
   if (beaconConfirmed() || !beaconSending()) return;
   markConfirmed();
   clearInterval(checkTimer);
-  setScreenAwake(false);
   openSharingSheet('background');
 });
 
@@ -881,13 +882,13 @@ function stopSharing() {
   clearInterval(checkTimer);
   if (beaconSending()) stopSending();
   closeLink();
-  setScreenAwake(true);
 }
 
 const SHARING_TEXT = {
   starting: 'Setting up… Keep DashMate open for a moment.',
-  checking: 'Checking that your screen receives this phone’s position in the background… <b>Keep DashMate open</b> until it says you can lock the phone.',
-  background: '✓ Your screen is receiving it. You can <b>lock this phone and put it away</b>, or use other apps. It keeps sending its location straight to the screen over your hotspot, encrypted.',
+  checking: 'Checking that your screen receives this phone’s position in the background… <b>Keep DashMate open</b> while it checks.',
+  resumed: 'GPS sharing has restarted. Check that the screen says GPS · Phone. Then, while parked, lock the phone for 30 seconds to test whether GPS keeps arriving.',
+  background: '✓ Your screen is receiving GPS. Leave DashMate open on this phone to keep sharing. To test sharing while locked, lock the phone for 30 seconds while parked and check the GPS status on the screen.',
   problem: '<b>Don’t lock this phone yet.</b> Your screen isn’t receiving the background link, so it only gets this phone’s position while DashMate is open here.',
   foreground: 'Keep DashMate open on this phone. Background sending isn’t available with this screen, so the phone stops sending if you leave DashMate. Install the same DashMate version on both devices to fix this.',
   'no-location': 'DashMate needs location permission on this phone to share it. Allow it in the phone’s settings, then pair again.',
@@ -895,11 +896,11 @@ const SHARING_TEXT = {
 
 let sharingMode = null;
 function openSharingSheet(mode, detail = '') {
-  const android = /Android/i.test(navigator.userAgent);
+  const android = platform() === 'android';
   openSheet(`${head('Sharing GPS with your screen')}
     <p>${SHARING_TEXT[mode]}</p>
     ${detail ? `<p class="${mode === 'problem' ? 'link-problem' : 'muted small'}">${esc(detail)}</p>` : ''}
-    ${mode === 'background' ? `<p class="muted small">${android
+    ${mode === 'background' || mode === 'resumed' ? `<p class="muted small">${android
     ? 'Android shows a “DashMate is sharing GPS” notification while this runs; it has a Stop button too.'
     : 'iPhone shows the location arrow in the status bar while this runs. If it asks to find devices on your local network, tap Allow.'}</p>` : ''}
     <div class="row-btns"><button class="btn danger" data-stop-share>Stop sharing</button><button class="btn" data-close>OK</button></div>`, (card) => {
@@ -922,7 +923,8 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'hidden') {
     if (beaconSending()) {
       lockedAt = { status: lastStatus, at: Date.now() };
-      sendStatus().then((st) => { if (st && lockedAt) lockedAt.status = st; });
+      const snapshot = lockedAt;
+      sendStatus().then((st) => { if (st && lockedAt === snapshot) snapshot.status = st; });
     }
     return;
   }
@@ -937,7 +939,6 @@ document.addEventListener('visibilitychange', async () => {
   if (!(await refreshSending())) {
     forgetPair(); // stopped from the notification
     closeLink();
-    setScreenAwake(true);
     toast('Stopped sharing GPS');
   }
 });
@@ -965,8 +966,8 @@ async function resumeLink() {
     if (!(await listenForPhone(true))) toast('Couldn’t listen for your phone. Pair again from the pair button.', 6000);
     return;
   }
-  const r = await startSending({ key: saved.key, port: saved.port }, true);
-  if (r === 'ok') toast('Sharing this phone’s GPS with your screen');
+  const r = await startSending(saved, true);
+  if (r === 'ok') toast('GPS sharing restarted. Check the screen for GPS · Phone.');
   else if (r === 'no-location') openSharingSheet('no-location');
 }
 
@@ -979,7 +980,7 @@ $('#gps-chip').addEventListener('click', () => {
     <h3>Ways to fix it</h3>
     <ul class="legal"><li><b>A Bluetooth GPS receiver</b> (for example Garmin GLO or Bad Elf). iPadOS uses it automatically; DashMate then works on its own.</li>
     <li><b>An iPad with cellular</b> has real GPS, even without a data plan.</li>
-    <li><b>Pair your phone</b> as the GPS (pair button). It can stay locked in your pocket.</li></ul>
+    <li><b>Pair your phone</b> as the GPS (pair button). Leave DashMate open if GPS drops when the phone locks.</li></ul>
     <div class="row-btns"><button class="btn primary" data-act="pair">Pair phone</button><button class="btn" data-close>OK</button></div>`);
 });
 
@@ -1217,28 +1218,24 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------------------------------------------------------------- keep the screen on
-// The dashboard keeps its screen on; a phone that's only feeding GPS to a screen lets it sleep.
+// Keep the dashboard and the phone sharing GPS awake while DashMate is open.
 let wantAwake = false;
 let wakeLock = null;
 let keepAwakePlugin = null;
-async function setScreenAwake(on) {
-  wantAwake = on;
+async function keepScreenAwake() {
+  wantAwake = true;
   try {
     if (isNative()) {
       keepAwakePlugin ??= window.Capacitor.registerPlugin?.('KeepAwake') ?? window.Capacitor.Plugins?.KeepAwake;
-      if (keepAwakePlugin) return await (on ? keepAwakePlugin.keepAwake() : keepAwakePlugin.allowSleep());
+      if (keepAwakePlugin) return await keepAwakePlugin.keepAwake();
     }
-    if ('wakeLock' in navigator) {
-      if (on) wakeLock = await navigator.wakeLock.request('screen').catch(() => null);
-      else {
-        await wakeLock?.release();
-        wakeLock = null;
-      }
+    if ('wakeLock' in navigator && (!wakeLock || wakeLock.released)) {
+      wakeLock = await navigator.wakeLock.request('screen');
     }
-  } catch { /* not supported: the device's own auto-lock applies */ }
+  } catch { /* the device's own auto-lock applies */ }
 }
 document.addEventListener('visibilitychange', () => {
-  if (wantAwake && document.visibilityState === 'visible' && !isNative()) setScreenAwake(true);
+  if (wantAwake && document.visibilityState === 'visible' && !isNative()) keepScreenAwake();
 });
 
 // ---------------------------------------------------------------- first run
@@ -1328,7 +1325,7 @@ async function boot() {
     initSpotify();
     startDeviceGps();
     resumeLink();
-    setScreenAwake(true);
+    keepScreenAwake();
     ready = true;
     if (pendingPairCode) {
       pairAsPhone(pendingPairCode);
